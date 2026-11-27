@@ -601,6 +601,8 @@ def Update(metadata, media, lang, force, movie):
             if thumb and thumb not in episode.thumbs:  episode.thumbs[thumb] = Proxy.Media(HTTP.Request(thumb).content, sort_order=1);                                Log.Info('[ ] thumbnail:    {}'.format(thumb))
             if thumb:                                  episode.thumbs.validate_keys([thumb])  # Drop thumbnails left by a video that previously had this episode number
             Log.Info(u'[ ] channelTitle: {}'.format(Dict(video, 'snippet', 'channelTitle')))
+            for director in episode.directors:  # Directors added earlier by the info.json path keep their photo current
+              if channel_photos.get(director.name):  director.photo = channel_photos[director.name]
             break
         
         else:  # videoId not in Playlist/channel item list
