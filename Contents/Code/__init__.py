@@ -251,6 +251,17 @@ def Search(results, media, lang, manual, movie):
   results.Append( MetadataSearchResult( id=safe_id, name=os.path.basename(filename), year=None, score=80, lang=lang ) )
   Log(''.ljust(157, '='))
 
+### Adds the channel as the episode's director, with the channel avatar as its photo
+def set_episode_director(episode, name, channel_photos):
+  """Add the channel as the episode's director (once) and give it the channel avatar, if known.
+  Without a photo, Plex clients draw the name's initial in Cast & Crew. Existing entries get the photo too."""
+  for director in episode.directors:
+    if director.name == name:  break
+  else:
+    director      = episode.directors.new()
+    director.name = name
+  if channel_photos.get(name):  director.photo = channel_photos[name]
+
 ### Generates the episode description and includes the original YouTube link at the beginning
 def build_episode_summary(video_id, description):
   """Build episode summary with the YouTube link prepended if we have an ID."""
@@ -276,6 +287,7 @@ def Update(metadata, media, lang, force, movie):
   dir                        = sanitize_path(GetMediaDir(media, movie))
   channel_id                 = guid if guid.startswith('UC') or guid.startswith('HC') else ''
   channel_title              = ""
+  channel_photos             = {}  # channel title -> avatar URL, reused as the episode director's photo
   json_playlist_details      = {}
   json_playlist_items        = {}
   json_channel_items         = {}
@@ -502,6 +514,7 @@ def Update(metadata, media, lang, force, movie):
                 role.role  = sanitize_path(Dict(json_channel_details, 'snippet', 'title'))
                 role.name  = sanitize_path(Dict(json_channel_details, 'snippet', 'title'))
                 role.photo = thumb_channel
+                channel_photos[role.name] = thumb_channel
                 Log.Info('[ ] role:        {}'.format(Dict(json_channel_details,'snippet','title')))
                 
                 thumb = Dict(json_channel_details, 'brandingSettings', 'image', 'bannerTvLowImageUrl' ) or Dict(json_channel_details, 'brandingSettings', 'image', 'bannerTvMediumImageUrl') \
@@ -540,6 +553,7 @@ def Update(metadata, media, lang, force, movie):
           role.role  = sanitize_path(Dict(json_channel_details, 'snippet', 'title'))
           role.name  = sanitize_path(Dict(json_channel_details, 'snippet', 'title'))
           role.photo = thumb_channel
+          channel_photos[role.name] = thumb_channel
           Log.Info(u'[ ] role:        {}'.format(Dict(json_channel_details,'snippet','title')))
           #if not Dict(json_playlist_details, 'snippet', 'publishedAt'):  metadata.originally_available_at = Datetime.ParseDate(Dict(json_channel_items, 'snippet', 'publishedAt')).date();  Log.Info('[ ] publishedAt:  {}'.format(Dict(json_channel_items, 'snippet', 'publishedAt' )))
            
@@ -633,9 +647,8 @@ def Update(metadata, media, lang, force, movie):
                 episode.duration                = int(Dict(json_video_details, 'duration'));                           Log.Info(u'[ ] duration: "{}"'.format(episode.duration))
                 if Dict(json_video_details, 'likeCount') and int(Dict(json_video_details, 'like_count')) > 0 and Dict(json_video_details, 'dislike_count') and int(Dict(json_video_details, 'dislike_count')) > 0:
                   episode.rating                = float(10*int(Dict(json_video_details, 'like_count'))/(int(Dict(json_video_details, 'dislike_count'))+int(Dict(json_video_details, 'like_count'))));  Log('[ ] rating:   "{}"'.format(episode.rating))
-                if channel_title and channel_title not in [role_obj.name for role_obj in episode.directors]:
-                  meta_director      = episode.directors.new()
-                  meta_director.name = sanitize_path(channel_title)
+                if channel_title:
+                  set_episode_director(episode, sanitize_path(channel_title), channel_photos)
                   Log.Info(u'[ ] director: "{}"'.format(channel_title))
 
                 for category  in Dict(json_video_details, 'categories') or []:  genre_array[category] = genre_array[category]+1 if category in genre_array else 1
@@ -680,9 +693,8 @@ def Update(metadata, media, lang, force, movie):
                   episode.thumbs[thumb]         = Proxy.Media(picture, sort_order=1);                                                     Log.Info('[ ] thumbs:   "{}"'.format(thumb))
                   episode.thumbs.validate_keys([thumb])
                   Log.Info(u'[ ] Thumb: {}'.format(thumb))
-                if Dict(json_video_details, 'snippet',  'channelTitle') and Dict(json_video_details, 'snippet',  'channelTitle') not in [role_obj.name for role_obj in episode.directors]:
-                  meta_director       = episode.directors.new()
-                  meta_director.name  = sanitize_path(Dict(json_video_details, 'snippet',  'channelTitle'))
+                if Dict(json_video_details, 'snippet',  'channelTitle'):
+                  set_episode_director(episode, sanitize_path(Dict(json_video_details, 'snippet',  'channelTitle')), channel_photos)
                   Log.Info('[ ] director: "{}"'.format(Dict(json_video_details, 'snippet',  'channelTitle')))
                 
                 for id  in Dict(json_video_details, 'snippet', 'categoryId').split(',') or []:  genre_array[YOUTUBE_CATEGORY_ID[id]] = genre_array[YOUTUBE_CATEGORY_ID[id]]+1 if YOUTUBE_CATEGORY_ID[id] in genre_array else 1
